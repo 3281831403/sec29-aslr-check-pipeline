@@ -19,20 +19,24 @@ from . import Ledger, SLOT, GRADES
 
 _SCOPE = re.compile(r"^img-[a-z]{3,7}[0-9]{1,2}$")
 
-_EMPTY = (0,) * len(GRADES)
+_SPEC_KEYS = frozenset(("image", "state", "floor", "limit"))
 
 
 def valid(spec):
     """Return ``(ok, reason)`` for a question."""
     if not isinstance(spec, dict):
         return False, "spec_shape"
-    if "image" not in spec:
+    if set(spec) != _SPEC_KEYS:
         return False, "spec_keys"
     scope = spec["image"]
     if not isinstance(scope, str) or not _SCOPE.match(scope):
         return False, "spec_image"
-    grade = spec.get("state", "weak")
-    floor = spec.get("floor", 0)
+    grade = spec["state"]
+    if not isinstance(grade, str) or grade not in GRADES:
+        return False, "spec_state"
+    floor = spec["floor"]
+    if isinstance(floor, bool) or not isinstance(floor, int) or not 0 <= floor <= 12:
+        return False, "spec_floor"
     limit = spec["limit"]
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 16:
         return False, "spec_limit"
@@ -42,36 +46,35 @@ def valid(spec):
 def run(index, shelf, spec, ledger=None):
     """Assemble the rows for an already screened question."""
     ledger = Ledger() if ledger is None else ledger
-    scope = spec.get("image", "")
-    grade = spec.get("state", "")
-    floor = spec.get("floor", 0)
-    limit = spec.get("limit", 0)
-    key = (scope, grade, limit)
+    scope = spec["image"]
+    grade = spec["state"]
+    floor = spec["floor"]
+    limit = spec["limit"]
+    key = (scope, grade, floor, limit)
     ready = shelf.fetch(key)
     if ready is not None:
         return ready
     position = SLOT[grade]
+    peak_offset = len(GRADES)
     seen = {}
-    for record in index["records"]:
-        ledger.charge(2)
-        if record["image"] != scope:
-            continue
-        slot = seen.setdefault(record["region"], [0, 0])
-        slot[0] += 1
-        if record["gap"] > slot[1]:
-            slot[1] = record["gap"]
-    total = sum(slot[0] for slot in seen.values())
+    slot = index["cells"].get(scope)
+    if slot is not None:
+        for signal, cell in slot.items():
+            hits = cell[position]
+            if hits == 0:
+                continue
+            ledger.charge(1)
+            seen[signal] = (hits, cell[peak_offset + position])
+    total = sum(hits for hits, _peak in seen.values())
     rows = []
-    for signal, slot in seen.items():
-        ledger.charge(1)
-        hits = slot[0]
+    for signal, (hits, peak) in seen.items():
         if hits < floor:
             continue
         rows.append(
             {
                 "region": signal,
                 "hits": hits,
-                "peak": slot[1],
+                "peak": peak,
                 "share": 0 if total == 0 else hits * 1000 // total,
             }
         )

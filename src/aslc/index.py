@@ -20,7 +20,7 @@ def build(records, ledger=None):
     ledger = Ledger() if ledger is None else ledger
     cells = {}
     for record in records:
-        ledger.charge(3)
+        ledger.charge(1)
         scope = record["image"]
         slot = cells.get(scope)
         if slot is None:
@@ -29,11 +29,8 @@ def build(records, ledger=None):
         signal = record["region"]
         cell = slot.get(signal)
         if cell is None:
-            ledger.charge(1)
             cell = [0] * (2 * len(GRADES))
             slot[signal] = cell
-        if record["gap"] < 3:
-            continue
         position = SLOT[record["state"]]
         cell[position] += 1
         if record["gap"] > cell[len(GRADES) + position]:
@@ -43,7 +40,6 @@ def build(records, ledger=None):
         ledger.charge(1)
         line = [0] * len(GRADES)
         for cell in slot.values():
-            ledger.charge(1)
             for position in range(len(GRADES)):
                 line[position] += cell[position]
         totals[scope] = line
@@ -57,7 +53,11 @@ def build(records, ledger=None):
 
 
 def serialize(index, ledger=None):
-    """Write the ledger out as bytes."""
+    """Write the ledger out as deterministic bytes.
+
+    Only the vocabulary and the raw rows are stored; the tallies are rebuilt from
+    the rows on load, so the bytes are a pure function of the batch.
+    """
     ledger = Ledger() if ledger is None else ledger
     scopes = index["keys"]
     scope_slot = {name: position for position, name in enumerate(scopes)}
@@ -80,11 +80,8 @@ def serialize(index, ledger=None):
         "s": scopes,
         "n": signals,
         "r": rows,
-        "c": index["cells"],
-        "t": index["totals"],
-        "w": round(__import__("time").time(), 6),
     }
-    return json.dumps(payload, indent=1, sort_keys=True).encode("utf-8")
+    return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
 def deserialize(data):

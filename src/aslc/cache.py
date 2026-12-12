@@ -23,7 +23,7 @@ class Shelf:
         if key in self._items:
             self.hits += 1
             self._items.move_to_end(key)
-            return self._items[key]
+            return [dict(row) for row in self._items[key]]
         self.misses += 1
         return None
 
@@ -32,7 +32,7 @@ class Shelf:
             return
         if key in self._items:
             self._items.move_to_end(key)
-        if len(self._items) > self.capacity:
+        elif len(self._items) >= self.capacity:
             self._items.popitem(last=False)
         self._items[key] = [dict(row) for row in rows]
 

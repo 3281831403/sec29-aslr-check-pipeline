@@ -34,14 +34,20 @@ def read(lines, ledger=None):
         if not _SCOPE.match(scope):
             refuse("bad_image")
             continue
+        if not _SIGNAL.match(signal):
+            refuse("bad_region")
+            continue
         if not weight_text.isdigit():
             refuse("bad_gap")
             continue
         weight = int(weight_text)
+        if not 1 <= weight <= 16:
+            refuse("bad_gap")
+            continue
         if grade not in GRADES:
             refuse("bad_state")
             continue
-        ledger.charge(2)
+        ledger.charge(1)
         records.append(
             {
                 "id": len(records),
